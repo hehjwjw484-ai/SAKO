@@ -1,0 +1,1752 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบเช็กชื่อกิจกรรม</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <style>
+    body {
+      font-family: 'Noto Sans Thai', 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    html.dark input[type="date"],
+    html.dark input[type="month"],
+    html.dark input[type="time"] {
+      color-scheme: dark;
+    }
+
+    @keyframes rowSlideIn {
+      from { opacity: 0; transform: translateY(-8px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .row-enter {
+      animation: rowSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .row-exit {
+      opacity: 0;
+      transform: translateX(16px) scale(0.98);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    @keyframes tabFadeIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.995); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .tab-panel-active {
+      animation: tabFadeIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    @keyframes listSlideLeft {
+      from { opacity: 0; transform: translateX(-14px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes listSlideRight {
+      from { opacity: 0; transform: translateX(14px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .slide-from-left {
+      animation: listSlideLeft 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .slide-from-right {
+      animation: listSlideRight 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .sliding-pill {
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), width 0.32s cubic-bezier(0.22, 1, 0.36, 1), height 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .modal-backdrop {
+      transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .modal-panel {
+      transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+    }
+    .modal-closed {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .modal-closed .modal-panel {
+      opacity: 0;
+      transform: scale(0.95) translateY(8px);
+    }
+
+    .btn-press {
+      transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .btn-press:active {
+      transform: scale(0.95);
+    }
+
+    #toast {
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+    }
+    #toast.toast-hidden {
+      opacity: 0;
+      transform: translateY(14px) scale(0.96);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased transition-colors duration-300">
+
+  <!-- Main Container -->
+  <div class="max-w-4xl mx-auto px-4 py-5 sm:py-7 space-y-5">
+
+    <!-- Top Navigation Bar: 4 ช่องด้านบนตามดีไซน์ [ 1 | 2 | 3 | 4 ] พร้อมตัวเลื่อนลื่นไหล -->
+    <nav aria-label="เมนูหลัก" class="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-2 transition-colors duration-300">
+      <div id="navGrid" class="relative grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div id="navSlider" aria-hidden="true"
+          class="sliding-pill absolute top-0 left-0 rounded-xl bg-indigo-600 shadow-sm pointer-events-none z-0"></div>
+        <button type="button" data-tab="attendance"
+          class="nav-tab-btn btn-press relative z-10 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-white">
+          <span class="w-5 h-5 rounded-md bg-white/20 text-xs font-bold flex items-center justify-center">1</span>
+          <span>เช็กชื่อ</span>
+        </button>
+        <button type="button" data-tab="rules"
+          class="nav-tab-btn btn-press relative z-10 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
+          <span class="w-5 h-5 rounded-md bg-slate-200/80 dark:bg-slate-700 text-xs font-bold flex items-center justify-center">2</span>
+          <span>ข้อมูลและกฎ</span>
+        </button>
+        <button type="button" data-tab="summary"
+          class="nav-tab-btn btn-press relative z-10 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
+          <span class="w-5 h-5 rounded-md bg-slate-200/80 dark:bg-slate-700 text-xs font-bold flex items-center justify-center">3</span>
+          <span>สรุปรายเดือน</span>
+        </button>
+        <button type="button" data-tab="admin"
+          class="nav-tab-btn btn-press relative z-10 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
+          <span class="w-5 h-5 rounded-md bg-slate-200/80 dark:bg-slate-700 text-xs font-bold flex items-center justify-center">4</span>
+          <span id="navAdminText">แอดมิน</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- ========================================== -->
+    <!-- TAB 1: เช็กชื่อ (Attendance)                 -->
+    <!-- ========================================== -->
+    <main id="tab-attendance" class="tab-panel tab-panel-active space-y-5">
+
+      <!-- Header: ชื่อกิจกรรมและตัวเลือกวันที่ -->
+      <header class="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 space-y-4 transition-colors duration-300">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div class="space-y-1 flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="syncStatusText" class="text-xs font-medium text-slate-500 dark:text-slate-400">ระบบเช็กชื่อกิจกรรม (ออนไลน์แบบเรียลไทม์)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <h1 id="activityTitleDisplay" class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white truncate">
+                กิจกรรมปฐมนิเทศสมาชิกใหม่
+              </h1>
+              <button id="editActivityBtn" type="button" title="แก้ไขชื่อกิจกรรม"
+                class="btn-press p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-800">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
+                </svg>
+              </button>
+            </div>
+            <p id="activitySubtitleDisplay" class="text-xs text-slate-400 dark:text-slate-500">
+              เลือกหรือลดวันที่ด้านล่างเพื่อดูและแก้ไขการเช็กชื่อย้อนหลังได้ทันที
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="themeToggleBtn" type="button" title="สลับโหมดมืด/สว่าง"
+              class="btn-press inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">
+              <svg id="themeIconMoon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+              </svg>
+              <svg id="themeIconSun" class="w-4 h-4 hidden text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+              </svg>
+              <span id="themeToggleLabel">โหมดมืด</span>
+            </button>
+            <button id="copySummaryBtn" type="button"
+              class="btn-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              คัดลอกสรุป
+            </button>
+            <button id="exportCsvBtn" type="button"
+              class="btn-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm hover:shadow">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              ส่งออก CSV
+            </button>
+          </div>
+        </div>
+
+        <!-- Read-Only Notice for Non-Admin Viewers -->
+      <div id="viewerNoticeBar" class="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/60 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+          <span>🔒</span>
+          <span>โหมดดูอย่างเดียว — เฉพาะแอดมินเท่านั้นที่เพิ่มรายชื่อ แก้ไข หรือกดเช็กชื่อได้</span>
+        </div>
+        <button id="bannerGoAdminBtn" type="button"
+          class="btn-press self-start sm:self-auto px-3 py-1 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white whitespace-nowrap">
+          เข้าสู่ระบบแอดมิน
+        </button>
+      </div>
+
+      <!-- Date Navigation Bar: ลดวันที่ / เพิ่มวันที่ / เลือกวันที่ย้อนหลัง -->
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="prevDateBtn" type="button" title="ลดวันที่ลง 1 วัน"
+              class="btn-press inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+              </svg>
+              ลดวันที่
+            </button>
+
+            <input id="datePickerInput" type="date" aria-label="เลือกวันที่เช็กชื่อ"
+              class="rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-100 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors" />
+
+            <button id="nextDateBtn" type="button" title="เพิ่มวันที่ขึ้น 1 วัน"
+              class="btn-press inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">
+              วันถัดไป
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+              </svg>
+            </button>
+
+            <button id="todayDateBtn" type="button"
+              class="btn-press px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 dark:bg-indigo-950 hover:bg-indigo-100 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300">
+              วันนี้
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-400 dark:text-slate-500">กำลังดูข้อมูลวันที่:</span>
+            <span id="activityDateDisplay" class="text-sm font-semibold text-indigo-700 dark:text-indigo-400"></span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Summary Cards: สรุปจำนวนแต่ละสถานะ (กดเพื่อกรองได้) -->
+      <section aria-label="สรุปสถานะการเช็กชื่อ" class="space-y-2.5">
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+          <button type="button" data-filter="all"
+            class="filter-card btn-press text-left bg-white dark:bg-slate-900 rounded-xl p-3 border-2 border-indigo-500 shadow-sm hover:shadow hover:-translate-y-0.5">
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">ทั้งหมด</div>
+            <div id="countAll" class="text-2xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">0</div>
+          </button>
+          <button type="button" data-filter="present"
+            class="filter-card btn-press text-left bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-emerald-400 hover:-translate-y-0.5">
+            <div class="text-xs font-medium text-emerald-600 dark:text-emerald-400">มา</div>
+            <div id="countPresent" class="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-0.5 tabular-nums">0</div>
+          </button>
+          <button type="button" data-filter="absent"
+            class="filter-card btn-press text-left bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-rose-400 hover:-translate-y-0.5">
+            <div class="text-xs font-medium text-rose-600 dark:text-rose-400">ขาด</div>
+            <div id="countAbsent" class="text-2xl font-bold text-rose-700 dark:text-rose-400 mt-0.5 tabular-nums">0</div>
+          </button>
+          <button type="button" data-filter="leave"
+            class="filter-card btn-press text-left bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-amber-400 hover:-translate-y-0.5">
+            <div class="text-xs font-medium text-amber-600 dark:text-amber-400">ลา</div>
+            <div id="countLeave" class="text-2xl font-bold text-amber-700 dark:text-amber-400 mt-0.5 tabular-nums">0</div>
+          </button>
+          <button type="button" data-filter="late"
+            class="filter-card btn-press text-left bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-sky-400 hover:-translate-y-0.5">
+            <div class="text-xs font-medium text-sky-600 dark:text-sky-400">สาย</div>
+            <div id="countLate" class="text-2xl font-bold text-sky-700 dark:text-sky-400 mt-0.5 tabular-nums">0</div>
+          </button>
+          <button type="button" data-filter="pending"
+            class="filter-card btn-press text-left bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-slate-400 hover:-translate-y-0.5">
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">ยังไม่เช็ก</div>
+            <div id="countPending" class="text-2xl font-bold text-slate-600 dark:text-slate-300 mt-0.5 tabular-nums">0</div>
+          </button>
+        </div>
+
+        <!-- Animated Multi-Segment Progress Bar -->
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 px-3.5 py-2.5 flex items-center gap-3 transition-colors">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">ความคืบหน้าเช็กชื่อ</span>
+          <div class="flex-1 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex">
+            <div id="barPresent" class="h-full bg-emerald-500 transition-all duration-500 ease-out" style="width: 0%"></div>
+            <div id="barLate" class="h-full bg-sky-500 transition-all duration-500 ease-out" style="width: 0%"></div>
+            <div id="barLeave" class="h-full bg-amber-400 transition-all duration-500 ease-out" style="width: 0%"></div>
+            <div id="barAbsent" class="h-full bg-rose-500 transition-all duration-500 ease-out" style="width: 0%"></div>
+          </div>
+          <span id="progressPercent" class="text-xs font-semibold text-slate-700 dark:text-slate-200 tabular-nums w-10 text-right">0%</span>
+        </div>
+      </section>
+
+      <!-- Add Participant Form: เพิ่มรายชื่อ (เฉพาะแอดมิน) -->
+      <section id="addPersonSection" class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-3 transition-colors duration-300">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">เพิ่มรายชื่อผู้เข้าร่วม</h2>
+          <button id="toggleBulkBtn" type="button" class="btn-press text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300">
+            + เพิ่มทีละหลายคน
+          </button>
+        </div>
+
+        <form id="addPersonForm" class="flex flex-col sm:flex-row gap-2.5">
+          <input id="personNameInput" type="text" placeholder="ชื่อ-นามสกุล (เช่น สมชาย ใจดี)" required
+            class="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+          <input id="personNoteInput" type="text" placeholder="กลุ่ม / หมายเหตุ (ไม่บังคับ)"
+            class="sm:w-56 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+          <button type="submit"
+            class="btn-press inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm hover:shadow whitespace-nowrap">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            เพิ่มรายชื่อ
+          </button>
+        </form>
+
+        <div id="bulkAddPanel" class="hidden pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+          <label for="bulkNamesInput" class="block text-xs text-slate-500 dark:text-slate-400">
+            วางรายชื่อลงในช่องด้านล่าง (บรรทัดละ 1 ชื่อ):
+          </label>
+          <textarea id="bulkNamesInput" rows="4" placeholder="สมชาย ใจดี&#10;สมหญิง รักเรียน&#10;วิทยา เก่งกล้า"
+            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"></textarea>
+          <div class="flex justify-end gap-2">
+            <button id="cancelBulkBtn" type="button"
+              class="btn-press px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+              ยกเลิก
+            </button>
+            <button id="confirmBulkBtn" type="button"
+              class="btn-press px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">
+              เพิ่มทั้งหมด
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Toolbar: ค้นหา & จัดการรอบเช็กชื่อ -->
+      <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="relative flex-1">
+          <svg class="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" />
+          </svg>
+          <input id="searchInput" type="search" placeholder="ค้นหาชื่อหรือหมายเหตุ... (กด / เพื่อค้นหา)"
+            class="w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 pl-10 pr-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition" />
+        </div>
+
+        <div id="adminToolbarBtns" class="flex items-center gap-2 flex-wrap">
+          <button id="resetStatusesBtn" type="button"
+            class="btn-press px-3 py-2 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+            รีเซ็ตสถานะทั้งหมด
+          </button>
+          <button id="clearAllBtn" type="button"
+            class="btn-press px-3 py-2 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">
+            ล้างรายชื่อทั้งหมด
+          </button>
+        </div>
+      </section>
+
+      <!-- Participant List: รายชื่อเช็กชื่อ -->
+      <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 overflow-hidden transition-colors duration-300">
+        <div id="participantList" class="divide-y divide-slate-100 dark:divide-slate-800"></div>
+        <div id="emptyState" class="hidden py-12 px-4 text-center space-y-2">
+          <div class="text-3xl">📋</div>
+          <p id="emptyStateTitle" class="text-sm font-medium text-slate-600 dark:text-slate-300">ยังไม่มีรายชื่อในรายการ</p>
+          <p id="emptyStateSub" class="text-xs text-slate-400 dark:text-slate-500">พิมพ์ชื่อด้านบนแล้วกด "เพิ่มรายชื่อ" เพื่อเริ่มเช็กชื่อได้เลย</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- TAB 2: ข้อมูลและกฎ (เขียนล้วน - เฉพาะแอดมิน) -->
+    <!-- ========================================== -->
+    <section id="tab-rules" class="tab-panel hidden space-y-5">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 space-y-5 transition-colors">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white">ข้อมูลและกฎ</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              รายละเอียด ข้อมูล และกฎระเบียบของกิจกรรม (แก้ไขได้เฉพาะแอดมิน)
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="rulesLockBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300">
+              🔒 อ่านได้อย่างเดียว (เฉพาะแอดมิน)
+            </span>
+            <button id="goToAdminLoginBtn" type="button"
+              class="btn-press px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">
+              เข้าสู่ระบบแอดมิน
+            </button>
+          </div>
+        </div>
+
+        <!-- มุมมองอ่านอย่างเดียว (สำหรับคนทั่วไป) -->
+        <div id="rulesReadView" class="space-y-3">
+          <div id="rulesReadContent" class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 p-4 sm:p-5 text-sm sm:text-base leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-wrap"></div>
+        </div>
+
+        <!-- มุมมองแก้ไข (แสดงเมื่อเข้าสู่ระบบแอดมินแล้ว) -->
+        <form id="rulesForm" class="hidden space-y-4">
+          <div>
+            <label for="ruleNotes" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+              ข้อความข้อมูลและกฎระเบียบ
+            </label>
+            <textarea id="ruleNotes" rows="10" placeholder="พิมพ์ข้อมูลและกฎระเบียบทั้งหมดตรงนี้ได้เลย..."
+              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-4 py-3 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          </div>
+
+          <div class="flex justify-end">
+            <button id="saveRulesBtn" type="submit"
+              class="btn-press px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
+              บันทึกข้อมูลและกฎ
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 3: สรุปรายเดือน (Monthly Summary)       -->
+    <!-- ========================================== -->
+    <section id="tab-summary" class="tab-panel hidden space-y-5">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 space-y-4 transition-colors">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white">สรุปการเช็กชื่อรายเดือน</h2>
+            <p id="monthlyRuleHint" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"></p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <select id="monthSelect" aria-label="เลือกเดือนที่ต้องการดูสรุป"
+              class="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="01">เดือน 1 (มกราคม)</option>
+              <option value="02">เดือน 2 (กุมภาพันธ์)</option>
+              <option value="03">เดือน 3 (มีนาคม)</option>
+              <option value="04">เดือน 4 (เมษายน)</option>
+              <option value="05">เดือน 5 (พฤษภาคม)</option>
+              <option value="06">เดือน 6 (มิถุนายน)</option>
+              <option value="07">เดือน 7 (กรกฎาคม)</option>
+              <option value="08">เดือน 8 (สิงหาคม)</option>
+              <option value="09">เดือน 9 (กันยายน)</option>
+              <option value="10">เดือน 10 (ตุลาคม)</option>
+              <option value="11">เดือน 11 (พฤศจิกายน)</option>
+              <option value="12">เดือน 12 (ธันวาคม)</option>
+            </select>
+            <select id="yearSelect" aria-label="เลือกปี พ.ศ."
+              class="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </select>
+            <button id="exportMonthlyCsvBtn" type="button"
+              class="btn-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              ส่งออกสรุปเดือนนี้
+            </button>
+          </div>
+        </div>
+
+        <!-- Monthly Totals -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div class="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-700/60">
+            <div class="text-xs text-slate-500 dark:text-slate-400">วันที่มีการเช็กชื่อ</div>
+            <div id="monthDaysCount" class="text-2xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">0</div>
+          </div>
+          <div class="bg-emerald-50/70 dark:bg-emerald-950/30 rounded-xl p-3 border border-emerald-200/70 dark:border-emerald-900/50">
+            <div class="text-xs text-emerald-600 dark:text-emerald-400">รวมมา (ครั้ง)</div>
+            <div id="monthPresentTotal" class="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-0.5 tabular-nums">0</div>
+          </div>
+          <div class="bg-rose-50/70 dark:bg-rose-950/30 rounded-xl p-3 border border-rose-200/70 dark:border-rose-900/50">
+            <div class="text-xs text-rose-600 dark:text-rose-400">รวมขาด (ครั้ง)</div>
+            <div id="monthAbsentTotal" class="text-2xl font-bold text-rose-700 dark:text-rose-400 mt-0.5 tabular-nums">0</div>
+          </div>
+          <div class="bg-amber-50/70 dark:bg-amber-950/30 rounded-xl p-3 border border-amber-200/70 dark:border-amber-900/50">
+            <div class="text-xs text-amber-600 dark:text-amber-400">รวมลา (ครั้ง)</div>
+            <div id="monthLeaveTotal" class="text-2xl font-bold text-amber-700 dark:text-amber-400 mt-0.5 tabular-nums">0</div>
+          </div>
+          <div class="bg-sky-50/70 dark:bg-sky-950/30 rounded-xl p-3 border border-sky-200/70 dark:border-sky-900/50">
+            <div class="text-xs text-sky-600 dark:text-sky-400">รวมสาย (ครั้ง)</div>
+            <div id="monthLateTotal" class="text-2xl font-bold text-sky-700 dark:text-sky-400 mt-0.5 tabular-nums">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Monthly Per-Person Table + YouTube-style Sort Chips -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 overflow-hidden transition-colors">
+        <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div id="sortChipGroup" class="relative inline-flex items-center gap-1 p-1 rounded-full bg-slate-100 dark:bg-slate-800" role="group" aria-label="เรียงลำดับรายชื่อรายเดือน">
+            <div id="sortSlider" aria-hidden="true"
+              class="sliding-pill absolute top-1 left-1 rounded-full bg-slate-900 dark:bg-white shadow-xs pointer-events-none z-0"></div>
+            <button type="button" data-monthly-sort="most_absent"
+              class="monthly-sort-chip btn-press relative z-10 px-3.5 py-1 rounded-full text-xs font-semibold text-white dark:text-slate-900">
+              ขาดเยอะสุด
+            </button>
+            <button type="button" data-monthly-sort="zero_absent"
+              class="monthly-sort-chip btn-press relative z-10 px-3.5 py-1 rounded-full text-xs font-semibold text-slate-600 dark:text-slate-300">
+              ไม่ขาดเลย
+            </button>
+          </div>
+          <span id="monthlySortCountHint" class="text-xs text-slate-400 dark:text-slate-500"></span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+              <tr>
+                <th class="px-3 py-3 text-center w-14">อันดับ</th>
+                <th class="px-4 py-3">ชื่อ-นามสกุล</th>
+                <th class="px-3 py-3 text-center text-emerald-600 dark:text-emerald-400">มา</th>
+                <th class="px-3 py-3 text-center text-rose-600 dark:text-rose-400">ขาด</th>
+                <th class="px-3 py-3 text-center text-amber-600 dark:text-amber-400">ลา</th>
+                <th class="px-3 py-3 text-center text-sky-600 dark:text-sky-400">สาย</th>
+                <th class="px-4 py-3 text-right">รวมที่เช็ก</th>
+              </tr>
+            </thead>
+            <tbody id="monthlyTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+        <div id="monthlyEmptyState" class="hidden py-10 text-center text-sm text-slate-400 dark:text-slate-500">
+          ยังไม่มีรายชื่อผู้เข้าร่วมในระบบ
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 4: แอดมินและตั้งค่า (Admin & Login)     -->
+    <!-- ========================================== -->
+    <section id="tab-admin" class="tab-panel hidden space-y-5">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 space-y-5 transition-colors">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white">สิทธิ์แอดมินและการตั้งค่า</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              เข้าสู่ระบบแอดมินเพื่อปลดล็อกการเพิ่มรายชื่อ การเช็กชื่อในหน้า 1 และการแก้ไขในหน้า 2
+            </p>
+          </div>
+          <span id="adminStatusPill" class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            ผู้ใช้ทั่วไป
+          </span>
+        </div>
+
+        <!-- Logged Out View (Firebase Auth) -->
+        <form id="adminLoginForm" class="max-w-sm space-y-3">
+          <div>
+            <label for="adminEmailInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+              อีเมลแอดมิน
+            </label>
+            <input id="adminEmailInput" type="email" placeholder="example@gmail.com" required
+              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="adminPinInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+              รหัสผ่านแอดมิน
+            </label>
+            <input id="adminPinInput" type="password" placeholder="ใส่รหัสผ่าน..." required
+              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <button id="adminLoginBtn" type="submit"
+            class="btn-press px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
+            เข้าสู่ระบบแอดมิน
+          </button>
+        </form>
+
+        <!-- Logged In View -->
+        <div id="adminLoggedInPanel" class="hidden space-y-4">
+          <div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="text-sm font-semibold text-emerald-800 dark:text-emerald-300">เข้าสู่ระบบแอดมินแล้ว (<span id="adminEmailDisplay"></span>)</div>
+              <div class="text-xs text-emerald-700/80 dark:text-emerald-400/80">ตอนนี้คุณสามารถเพิ่มรายชื่อ กดเช็กชื่อในหน้า 1 และแก้ไขข้อมูลในหน้า 2 ได้เต็มรูปแบบ</div>
+            </div>
+            <button id="adminLogoutBtn" type="button"
+              class="btn-press px-4 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">
+              ออกจากระบบแอดมิน
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Edit Person / Activity Modal -->
+  <div id="modalOverlay" class="modal-backdrop modal-closed fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="modal-panel bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4">
+      <h3 id="modalTitle" class="text-lg font-bold text-slate-900 dark:text-white">แก้ไขข้อมูล</h3>
+      <form id="modalForm" class="space-y-3">
+        <div>
+          <label id="modalField1Label" for="modalField1" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">ชื่อ-นามสกุล</label>
+          <input id="modalField1" type="text" required
+            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div id="modalField2Wrap">
+          <label id="modalField2Label" for="modalField2" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">หมายเหตุ</label>
+          <input id="modalField2" type="text"
+            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="modalCancelBtn" type="button"
+            class="btn-press px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+            ยกเลิก
+          </button>
+          <button type="submit"
+            class="btn-press px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">
+            บันทึก
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirmOverlay" class="modal-backdrop modal-closed fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="modal-panel bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-4">
+      <div class="space-y-1">
+        <h3 id="confirmTitle" class="text-base font-bold text-slate-900 dark:text-white">ยืนยันการทำรายการ</h3>
+        <p id="confirmMessage" class="text-sm text-slate-600 dark:text-slate-300"></p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="confirmCancelBtn" type="button"
+          class="btn-press px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+          ยกเลิก
+        </button>
+        <button id="confirmOkBtn" type="button"
+          class="btn-press px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white">
+          ยืนยัน
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast-hidden fixed bottom-5 right-5 z-50 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2">
+    <span class="w-2 h-2 rounded-full bg-emerald-400 dark:bg-emerald-600"></span>
+    <span id="toastText"></span>
+  </div>
+
+  <script>
+    // ==========================================
+    // 0. การเชื่อมต่อ Firebase (Firestore + Auth)
+    // ==========================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyBAHEKe8ixBCuQEAILGvP8i1yhuW810Y2E",
+      authDomain: "check-name-app-e78a8.firebaseapp.com",
+      projectId: "check-name-app-e78a8",
+      storageBucket: "check-name-app-e78a8.firebasestorage.app",
+      messagingSenderId: "369138291059",
+      appId: "1:369138291059:web:c97a5c59468c5b8ebaf506",
+      measurementId: "G-TMHX3C4H4W"
+    };
+    const ADMIN_EMAIL = 'hehjwjw484@gmail.com';
+
+    let fbAuth = null;
+    let fbDb = null;
+    let fbDocRef = null;
+    try {
+      if (typeof firebase !== 'undefined') {
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        fbAuth = firebase.auth();
+        fbDb = firebase.firestore();
+        fbDocRef = fbDb.collection('attendanceApp').doc('main');
+      }
+    } catch (e) {
+      // Fallback gracefully to localStorage if Firebase SDK cannot load
+    }
+
+    // ==========================================
+    // 1. สถานะและข้อมูลเริ่มต้น (State & Storage)
+    // ==========================================
+    const STORAGE_KEY = 'activity_attendance_beta_v2';
+    const LEGACY_STORAGE_KEY = 'activity_attendance_beta_v1';
+    const THEME_STORAGE_KEY = 'activity_attendance_theme_v1';
+
+    const STATUS_META = {
+      present: { label: 'มา', activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-sm' },
+      absent:  { label: 'ขาด', activeClass: 'bg-rose-600 text-white border-rose-600 shadow-sm' },
+      leave:   { label: 'ลา', activeClass: 'bg-amber-500 text-white border-amber-500 shadow-sm' },
+      late:    { label: 'สาย', activeClass: 'bg-sky-600 text-white border-sky-600 shadow-sm' }
+    };
+
+    const INACTIVE_STATUS_CLASS = 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700';
+
+    const AVATAR_COLORS = [
+      'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
+      'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+      'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+      'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+      'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+      'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300'
+    ];
+
+    function getAvatarClass(id) {
+      let hash = 0;
+      for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
+      return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+    }
+
+    function getInitials(name) {
+      const clean = String(name || '').trim();
+      return clean ? clean.charAt(0).toUpperCase() : '?';
+    }
+
+    function loadTheme() {
+      try {
+        return localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+      } catch (e) {
+        return 'light';
+      }
+    }
+
+    function applyTheme(theme) {
+      const isDark = theme === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      const moonIcon = document.getElementById('themeIconMoon');
+      const sunIcon = document.getElementById('themeIconSun');
+      const label = document.getElementById('themeToggleLabel');
+      if (moonIcon && sunIcon && label) {
+        moonIcon.classList.toggle('hidden', isDark);
+        sunIcon.classList.toggle('hidden', !isDark);
+        label.textContent = isDark ? 'โหมดสว่าง' : 'โหมดมืด';
+      }
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, theme);
+      } catch (e) {}
+    }
+
+    let currentTheme = loadTheme();
+    applyTheme(currentTheme);
+
+    function toDateKey(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getTodayDateKey() {
+      return toDateKey(new Date());
+    }
+
+    function formatThaiDate(dateKey) {
+      const [y, m, d] = dateKey.split('-').map(Number);
+      if (!y || !m || !d) return dateKey;
+      const dt = new Date(y, m - 1, d);
+      return dt.toLocaleDateString('th-TH', {
+        weekday: 'short',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      });
+    }
+
+    function shiftDateKey(dateKey, deltaDays) {
+      const [y, m, d] = dateKey.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      dt.setDate(dt.getDate() + deltaDays);
+      return toDateKey(dt);
+    }
+
+    function createDefaultState() {
+      const todayKey = getTodayDateKey();
+      return {
+        activityTitle: 'กิจกรรมปฐมนิเทศสมาชิกใหม่',
+        selectedDate: todayKey,
+        adminPin: '1234',
+        isAdmin: false,
+        rules: {
+          notes: '1. เช็กชื่อเข้าร่วมกิจกรรมทุกครั้งตามวันที่กำหนด\n2. หากไม่มาโดยไม่แจ้งล่วงหน้า จะถูกบันทึกเป็น "ขาด"\n3. หากติดธุระหรือป่วย กรุณาแจ้งทีมงานล่วงหน้าเพื่อลงสถานะ "ลา"'
+        },
+        participants: [
+          { id: 'p1', name: 'สมชาย ใจดี', note: 'ฝ่ายสถานที่' },
+          { id: 'p2', name: 'สมหญิง รักเรียน', note: 'ฝ่ายทะเบียน' },
+          { id: 'p3', name: 'วิทยา เก่งกล้า', note: 'ฝ่ายกิจกรรม' },
+          { id: 'p4', name: 'นภา สดใส', note: 'ลาป่วยแจ้งล่วงหน้า' }
+        ],
+        recordsByDate: {
+          [todayKey]: {
+            p1: { status: 'present', updatedAt: '09:00' },
+            p2: { status: 'pending', updatedAt: '' },
+            p3: { status: 'absent', updatedAt: '09:15' },
+            p4: { status: 'leave', updatedAt: '08:45' }
+          }
+        }
+      };
+    }
+
+    function normalizeState(parsed) {
+      const def = createDefaultState();
+      if (!parsed.recordsByDate || typeof parsed.recordsByDate !== 'object') parsed.recordsByDate = {};
+      if (!parsed.selectedDate) parsed.selectedDate = getTodayDateKey();
+      if (!parsed.adminPin) parsed.adminPin = '1234';
+      if (typeof parsed.isAdmin !== 'boolean') parsed.isAdmin = false;
+      if (!parsed.rules || typeof parsed.rules !== 'object') parsed.rules = def.rules;
+      return parsed;
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.participants)) {
+            return normalizeState(parsed);
+          }
+        }
+        const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+        if (legacyRaw) {
+          const legacy = JSON.parse(legacyRaw);
+          if (legacy && Array.isArray(legacy.participants)) {
+            const todayKey = getTodayDateKey();
+            const dayRecords = {};
+            const participants = legacy.participants.map(p => {
+              dayRecords[p.id] = { status: p.status || 'pending', updatedAt: p.updatedAt || '' };
+              return { id: p.id, name: p.name, note: p.note || '' };
+            });
+            return normalizeState({
+              activityTitle: legacy.activityTitle || 'กิจกรรมปฐมนิเทศสมาชิกใหม่',
+              selectedDate: todayKey,
+              participants,
+              recordsByDate: { [todayKey]: dayRecords }
+            });
+          }
+        }
+      } catch (e) {}
+      return createDefaultState();
+    }
+
+    function saveState(syncToCloud = true) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+
+      if (syncToCloud && fbDocRef && state.isAdmin) {
+        const cloudPayload = {
+          activityTitle: state.activityTitle,
+          rules: state.rules,
+          participants: state.participants,
+          recordsByDate: state.recordsByDate,
+          updatedAt: Date.now()
+        };
+        fbDocRef.set(cloudPayload).catch((err) => {
+          console.error('Firestore save error:', err);
+          showToast('บันทึกขึ้นออนไลน์ไม่สำเร็จ (ตรวจสอบ Rules ใน Firebase)');
+        });
+      }
+    }
+
+    let state = loadState();
+    let activeTab = 'attendance';
+    let currentFilter = 'all';
+    let searchQuery = '';
+    let selectedMonth = (state.selectedDate || getTodayDateKey()).slice(0, 7);
+    let monthlySortMode = 'most_absent'; // 'most_absent' | 'zero_absent'
+    let modalMode = null;
+    let editingPersonId = null;
+    let confirmCallback = null;
+    let newestPersonIds = new Set();
+
+    // ==========================================
+    // 2. Helper Functions
+    // ==========================================
+    function getRecordForDate(personId, dateKey = state.selectedDate) {
+      const dayMap = state.recordsByDate[dateKey];
+      if (!dayMap || !dayMap[personId]) return { status: 'pending', updatedAt: '' };
+      return dayMap[personId];
+    }
+
+    function setRecordForDate(personId, status, updatedAt, dateKey = state.selectedDate) {
+      if (!state.recordsByDate[dateKey]) state.recordsByDate[dateKey] = {};
+      state.recordsByDate[dateKey][personId] = { status, updatedAt };
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getCurrentTimeStr() {
+      return new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      toast.classList.remove('toast-hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('toast-hidden');
+      }, 2400);
+    }
+
+    function openModal() {
+      document.getElementById('modalOverlay').classList.remove('modal-closed');
+    }
+
+    function closeModal() {
+      document.getElementById('modalOverlay').classList.add('modal-closed');
+    }
+
+    function openConfirm(title, message, onOk) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      confirmCallback = onOk;
+      document.getElementById('confirmOverlay').classList.remove('modal-closed');
+    }
+
+    function closeConfirm() {
+      document.getElementById('confirmOverlay').classList.add('modal-closed');
+      confirmCallback = null;
+    }
+
+    // ==========================================
+    // 3. Tab Switching & Renderers
+    // ==========================================
+    function positionNavSlider(tabName) {
+      const slider = document.getElementById('navSlider');
+      const activeBtn = document.querySelector(`.nav-tab-btn[data-tab="${tabName}"]`);
+      if (!slider || !activeBtn) return;
+      slider.style.width = `${activeBtn.offsetWidth}px`;
+      slider.style.height = `${activeBtn.offsetHeight}px`;
+      slider.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop}px, 0)`;
+    }
+
+    function positionSortSlider() {
+      const slider = document.getElementById('sortSlider');
+      const activeChip = document.querySelector(`.monthly-sort-chip[data-monthly-sort="${monthlySortMode}"]`);
+      if (!slider || !activeChip) return;
+      slider.style.width = `${activeChip.offsetWidth}px`;
+      slider.style.height = `${activeChip.offsetHeight}px`;
+      slider.style.transform = `translate3d(${activeChip.offsetLeft - 4}px, 0, 0)`;
+    }
+
+    function animateListSlide(direction) {
+      const listEl = document.getElementById('participantList');
+      if (!listEl) return;
+      listEl.classList.remove('slide-from-left', 'slide-from-right');
+      void listEl.offsetWidth;
+      listEl.classList.add(direction === 'left' ? 'slide-from-left' : 'slide-from-right');
+    }
+
+    function switchTab(tabName) {
+      activeTab = tabName;
+      document.querySelectorAll('.tab-panel').forEach(panel => {
+        panel.classList.add('hidden');
+        panel.classList.remove('tab-panel-active');
+      });
+      const target = document.getElementById(`tab-${tabName}`);
+      if (target) {
+        target.classList.remove('hidden');
+        void target.offsetWidth;
+        target.classList.add('tab-panel-active');
+      }
+
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        const isCurrent = btn.dataset.tab === tabName;
+        const badge = btn.querySelector('span:first-child');
+        if (isCurrent) {
+          btn.className = 'nav-tab-btn btn-press relative z-10 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-white transition-colors duration-200';
+          if (badge) badge.className = 'w-5 h-5 rounded-md bg-white/20 text-xs font-bold flex items-center justify-center transition-colors';
+        } else {
+          btn.className = 'nav-tab-btn btn-press relative z-10 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors duration-200';
+          if (badge) badge.className = 'w-5 h-5 rounded-md bg-slate-200/80 dark:bg-slate-700 text-xs font-bold flex items-center justify-center transition-colors';
+        }
+      });
+
+      requestAnimationFrame(() => positionNavSlider(tabName));
+
+      if (tabName === 'rules') renderRulesTab();
+      if (tabName === 'summary') renderMonthlySummary();
+      if (tabName === 'admin') renderAdminTab();
+    }
+
+    function renderSummary() {
+      const activeDate = state.selectedDate || getTodayDateKey();
+      const counts = { all: state.participants.length, present: 0, absent: 0, leave: 0, late: 0, pending: 0 };
+      for (const p of state.participants) {
+        const rec = getRecordForDate(p.id, activeDate);
+        if (counts[rec.status] !== undefined) counts[rec.status]++;
+        else counts.pending++;
+      }
+
+      document.getElementById('countAll').textContent = counts.all;
+      document.getElementById('countPresent').textContent = counts.present;
+      document.getElementById('countAbsent').textContent = counts.absent;
+      document.getElementById('countLeave').textContent = counts.leave;
+      document.getElementById('countLate').textContent = counts.late;
+      document.getElementById('countPending').textContent = counts.pending;
+
+      const total = counts.all || 1;
+      const checked = counts.all - counts.pending;
+      const pct = counts.all ? Math.round((checked / counts.all) * 100) : 0;
+      document.getElementById('barPresent').style.width = `${(counts.present / total) * 100}%`;
+      document.getElementById('barLate').style.width = `${(counts.late / total) * 100}%`;
+      document.getElementById('barLeave').style.width = `${(counts.leave / total) * 100}%`;
+      document.getElementById('barAbsent').style.width = `${(counts.absent / total) * 100}%`;
+      document.getElementById('progressPercent').textContent = `${pct}%`;
+
+      document.querySelectorAll('.filter-card').forEach(card => {
+        const f = card.dataset.filter;
+        if (f === currentFilter) {
+          card.classList.remove('border', 'border-slate-200', 'dark:border-slate-800');
+          card.classList.add('border-2', 'border-indigo-500');
+        } else {
+          card.classList.remove('border-2', 'border-indigo-500');
+          card.classList.add('border', 'border-slate-200', 'dark:border-slate-800');
+        }
+      });
+    }
+
+    function updateRowInPlace(rowEl, person, activeDate) {
+      const rec = getRecordForDate(person.id, activeDate);
+      rowEl.querySelectorAll('button[data-action="status"]').forEach(btn => {
+        const st = btn.dataset.status;
+        const meta = STATUS_META[st];
+        const isActive = rec.status === st;
+        btn.className = `btn-press px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${isActive ? meta.activeClass : INACTIVE_STATUS_CLASS}`;
+      });
+      const timeEl = rowEl.querySelector('[data-role="time-badge"]');
+      if (timeEl) {
+        timeEl.textContent = rec.status !== 'pending' && rec.updatedAt ? `เช็กเมื่อ ${rec.updatedAt}` : 'รอเช็กชื่อ';
+      }
+    }
+
+    function render() {
+      const activeDate = state.selectedDate || getTodayDateKey();
+      const isAdmin = !!state.isAdmin;
+
+      document.getElementById('activityTitleDisplay').textContent = state.activityTitle || 'กิจกรรม';
+      document.getElementById('datePickerInput').value = activeDate;
+      document.getElementById('activityDateDisplay').textContent = formatThaiDate(activeDate);
+
+      // แสดง/ซ่อนส่วนจัดการตามสิทธิ์แอดมิน
+      document.getElementById('viewerNoticeBar').classList.toggle('hidden', isAdmin);
+      document.getElementById('editActivityBtn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('addPersonSection').classList.toggle('hidden', !isAdmin);
+      document.getElementById('adminToolbarBtns').classList.toggle('hidden', !isAdmin);
+
+      renderSummary();
+
+      const q = searchQuery.trim().toLowerCase();
+      const filtered = state.participants.filter(p => {
+        const rec = getRecordForDate(p.id, activeDate);
+        const matchFilter = currentFilter === 'all' || rec.status === currentFilter;
+        const matchQuery = !q || p.name.toLowerCase().includes(q) || (p.note && p.note.toLowerCase().includes(q));
+        return matchFilter && matchQuery;
+      });
+
+      const listEl = document.getElementById('participantList');
+      const emptyEl = document.getElementById('emptyState');
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        if (state.participants.length > 0) {
+          document.getElementById('emptyStateTitle').textContent = 'ไม่พบรายชื่อที่ตรงกับตัวกรอง';
+          document.getElementById('emptyStateSub').textContent = 'ลองเปลี่ยนคำค้นหา หรือกดดู "ทั้งหมด" ด้านบน';
+        } else {
+          document.getElementById('emptyStateTitle').textContent = 'ยังไม่มีรายชื่อในรายการ';
+          document.getElementById('emptyStateSub').textContent = 'พิมพ์ชื่อด้านบนแล้วกด "เพิ่มรายชื่อ" เพื่อเริ่มเช็กชื่อได้เลย';
+        }
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      listEl.innerHTML = filtered.map((p, idx) => {
+        const rec = getRecordForDate(p.id, activeDate);
+        const statusButtons = Object.entries(STATUS_META).map(([key, meta]) => {
+          const isActive = rec.status === key;
+          const btnClass = isActive ? meta.activeClass : INACTIVE_STATUS_CLASS;
+          const cursorClass = isAdmin ? 'cursor-pointer btn-press' : 'cursor-default opacity-85';
+          return `<button type="button" data-action="status" data-id="${escapeHtml(p.id)}" data-status="${key}" ${isAdmin ? '' : 'disabled'}
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${cursorClass} ${btnClass}">
+            ${meta.label}
+          </button>`;
+        }).join('');
+
+        const timeText = rec.status !== 'pending' && rec.updatedAt
+          ? `เช็กเมื่อ ${escapeHtml(rec.updatedAt)}`
+          : 'รอเช็กชื่อ';
+
+        const enterClass = newestPersonIds.has(p.id) ? 'row-enter' : '';
+
+        return `
+          <div data-row-id="${escapeHtml(p.id)}" class="${enterClass} p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors duration-150">
+            <div class="flex items-start gap-3 min-w-0">
+              <span class="w-8 h-8 rounded-full ${getAvatarClass(p.id)} text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 select-none">
+                ${escapeHtml(getInitials(p.name))}
+              </span>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-[11px] font-medium text-slate-400 dark:text-slate-500 tabular-nums">#${idx + 1}</span>
+                  <span class="font-semibold text-slate-900 dark:text-slate-100 text-sm sm:text-base truncate">${escapeHtml(p.name)}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 mt-0.5">
+                  ${p.note ? `<span class="text-xs text-slate-500 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">${escapeHtml(p.note)}</span>` : ''}
+                  <span data-role="time-badge" class="text-[11px] text-slate-400 dark:text-slate-500">${timeText}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+              <div class="flex items-center gap-1.5" role="group" aria-label="สถานะของ ${escapeHtml(p.name)}">
+                ${statusButtons}
+              </div>
+              ${isAdmin ? `
+              <div class="flex items-center gap-1 pl-1 border-l border-slate-200 dark:border-slate-700">
+                <button type="button" data-action="edit" data-id="${escapeHtml(p.id)}" title="แก้ไขชื่อ/หมายเหตุ"
+                  class="btn-press p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-800">
+                  <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
+                  </svg>
+                </button>
+                <button type="button" data-action="delete" data-id="${escapeHtml(p.id)}" title="ลบรายชื่อ"
+                  class="btn-press p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">
+                  <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                  </svg>
+                </button>
+              </div>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+      newestPersonIds.clear();
+    }
+
+    function renderRulesTab() {
+      const notes = state.rules?.notes || 'ยังไม่มีข้อมูลหรือกฎระเบียบ';
+      document.getElementById('ruleNotes').value = state.rules?.notes || '';
+      document.getElementById('rulesReadContent').textContent = notes;
+
+      const isAdmin = !!state.isAdmin;
+      const badge = document.getElementById('rulesLockBadge');
+      const goBtn = document.getElementById('goToAdminLoginBtn');
+      const readView = document.getElementById('rulesReadView');
+      const editForm = document.getElementById('rulesForm');
+
+      if (isAdmin) {
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300';
+        badge.textContent = '🔓 โหมดแอดมิน (แก้ไขได้)';
+        goBtn.classList.add('hidden');
+        readView.classList.add('hidden');
+        editForm.classList.remove('hidden');
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300';
+        badge.textContent = '🔒 อ่านได้อย่างเดียว (เฉพาะแอดมิน)';
+        goBtn.classList.remove('hidden');
+        readView.classList.remove('hidden');
+        editForm.classList.add('hidden');
+      }
+    }
+
+    function computeMonthlyStats(monthKey) {
+      const dateKeys = Object.keys(state.recordsByDate).filter(d => d.startsWith(monthKey + '-'));
+
+      let totalPresent = 0, totalAbsent = 0, totalLeave = 0, totalLate = 0;
+      const rows = state.participants.map(p => {
+        let present = 0, absent = 0, leave = 0, late = 0;
+        for (const dk of dateKeys) {
+          const st = state.recordsByDate[dk]?.[p.id]?.status;
+          if (st === 'present') present++;
+          else if (st === 'absent') absent++;
+          else if (st === 'leave') leave++;
+          else if (st === 'late') late++;
+        }
+        totalPresent += present;
+        totalAbsent += absent;
+        totalLeave += leave;
+        totalLate += late;
+        const checkedTotal = present + absent + leave + late;
+
+        return { person: p, present, absent, leave, late, checkedTotal };
+      });
+
+      return {
+        daysCount: dateKeys.length,
+        totalPresent,
+        totalAbsent,
+        totalLeave,
+        totalLate,
+        rows
+      };
+    }
+
+    const THAI_MONTH_NAMES = [
+      'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+      'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
+    ];
+
+    function populateYearSelect(activeYear) {
+      const yearSet = new Set([new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1, Number(activeYear)]);
+      for (const dk of Object.keys(state.recordsByDate)) {
+        const y = Number(dk.slice(0, 4));
+        if (y) yearSet.add(y);
+      }
+      const years = Array.from(yearSet).filter(Boolean).sort((a, b) => a - b);
+      const yearEl = document.getElementById('yearSelect');
+      yearEl.innerHTML = years.map(y => `<option value="${y}">พ.ศ. ${y + 543}</option>`).join('');
+      yearEl.value = String(activeYear);
+    }
+
+    function renderMonthlySummary() {
+      const [selYear, selMonth] = selectedMonth.split('-');
+      populateYearSelect(selYear);
+      document.getElementById('monthSelect').value = selMonth;
+
+      const stats = computeMonthlyStats(selectedMonth);
+
+      document.getElementById('monthDaysCount').textContent = stats.daysCount;
+      document.getElementById('monthPresentTotal').textContent = stats.totalPresent;
+      document.getElementById('monthAbsentTotal').textContent = stats.totalAbsent;
+      document.getElementById('monthLeaveTotal').textContent = stats.totalLeave;
+      document.getElementById('monthLateTotal').textContent = stats.totalLate;
+
+      const monthIdx = Math.max(0, Math.min(11, Number(selMonth) - 1));
+      const thaiYear = Number(selYear) + 543;
+      document.getElementById('monthlyRuleHint').textContent = `ยอดรวมการเช็กชื่อทั้งหมดในเดือน ${Number(selMonth)} (${THAI_MONTH_NAMES[monthIdx]}) พ.ศ. ${thaiYear}`;
+
+      // Update YouTube-style sort chip styles + sliding pill
+      document.querySelectorAll('.monthly-sort-chip').forEach(chip => {
+        const isActive = chip.dataset.monthlySort === monthlySortMode;
+        chip.className = isActive
+          ? 'monthly-sort-chip btn-press relative z-10 px-3.5 py-1 rounded-full text-xs font-semibold text-white dark:text-slate-900 transition-colors duration-200'
+          : 'monthly-sort-chip btn-press relative z-10 px-3.5 py-1 rounded-full text-xs font-semibold text-slate-600 dark:text-slate-300 transition-colors duration-200';
+      });
+      requestAnimationFrame(positionSortSlider);
+
+      let displayRows = [...stats.rows];
+      if (monthlySortMode === 'most_absent') {
+        displayRows.sort((a, b) => (b.absent - a.absent) || (b.late - a.late) || a.person.name.localeCompare(b.person.name, 'th'));
+      } else if (monthlySortMode === 'zero_absent') {
+        displayRows = displayRows
+          .filter(r => r.absent === 0)
+          .sort((a, b) => (b.present - a.present) || (a.late - b.late) || a.person.name.localeCompare(b.person.name, 'th'));
+      }
+
+      document.getElementById('monthlySortCountHint').textContent =
+        monthlySortMode === 'zero_absent'
+          ? `แสดงคนที่ไม่ขาดเลย ${displayRows.length} คน`
+          : `เรียงจากขาดเยอะสุด (${displayRows.length} คน)`;
+
+      const tbody = document.getElementById('monthlyTableBody');
+      const emptyEl = document.getElementById('monthlyEmptyState');
+
+      if (displayRows.length === 0) {
+        tbody.innerHTML = '';
+        emptyEl.textContent = stats.rows.length === 0
+          ? 'ยังไม่มีรายชื่อผู้เข้าร่วมในระบบ'
+          : 'ยังไม่มีคนที่ไม่ขาดเลยในเดือนนี้';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      tbody.innerHTML = displayRows.map((r, idx) => {
+        const rank = idx + 1;
+        const rankBadge = rank === 1 && monthlySortMode === 'most_absent' && r.absent > 0
+          ? `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-xs font-bold">#1</span>`
+          : `<span class="text-xs font-semibold text-slate-400 dark:text-slate-500 tabular-nums">#${rank}</span>`;
+        return `
+          <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+            <td class="px-3 py-3 text-center">${rankBadge}</td>
+            <td class="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
+              ${escapeHtml(r.person.name)}
+              ${r.person.note ? `<span class="block text-[11px] text-slate-400 dark:text-slate-500">${escapeHtml(r.person.note)}</span>` : ''}
+            </td>
+            <td class="px-3 py-3 text-center font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">${r.present}</td>
+            <td class="px-3 py-3 text-center font-semibold text-rose-600 dark:text-rose-400 tabular-nums">${r.absent}</td>
+            <td class="px-3 py-3 text-center font-semibold text-amber-600 dark:text-amber-400 tabular-nums">${r.leave}</td>
+            <td class="px-3 py-3 text-center font-semibold text-sky-600 dark:text-sky-400 tabular-nums">${r.late}</td>
+            <td class="px-4 py-3 text-right font-bold text-slate-800 dark:text-slate-200 tabular-nums">${r.checkedTotal}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderAdminTab() {
+      const isAdmin = !!state.isAdmin;
+      const pill = document.getElementById('adminStatusPill');
+      const navText = document.getElementById('navAdminText');
+      if (isAdmin) {
+        pill.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300';
+        pill.textContent = 'แอดมิน (ปลดล็อกแล้ว)';
+        navText.textContent = 'แอดมิน ✓';
+        document.getElementById('adminLoginForm').classList.add('hidden');
+        document.getElementById('adminLoggedInPanel').classList.remove('hidden');
+      } else {
+        pill.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+        pill.textContent = 'ผู้ใช้ทั่วไป';
+        navText.textContent = 'แอดมิน';
+        document.getElementById('adminLoginForm').classList.remove('hidden');
+        document.getElementById('adminLoggedInPanel').classList.add('hidden');
+      }
+    }
+
+    // ==========================================
+    // 4. Event Listeners
+    // ==========================================
+
+    // Tab navigation
+    document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById('goToAdminLoginBtn').addEventListener('click', () => {
+      switchTab('admin');
+      setTimeout(() => document.getElementById('adminEmailInput').focus(), 80);
+    });
+    document.getElementById('bannerGoAdminBtn').addEventListener('click', () => {
+      switchTab('admin');
+      setTimeout(() => document.getElementById('adminEmailInput').focus(), 80);
+    });
+
+    // Dark / Light mode
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+      applyTheme(currentTheme);
+      showToast(currentTheme === 'dark' ? 'เปิดโหมดมืดแล้ว' : 'เปิดโหมดสว่างแล้ว');
+    });
+
+    // Date navigation with smooth directional slide
+    document.getElementById('prevDateBtn').addEventListener('click', () => {
+      state.selectedDate = shiftDateKey(state.selectedDate || getTodayDateKey(), -1);
+      saveState(false);
+      render();
+      animateListSlide('left');
+    });
+
+    document.getElementById('nextDateBtn').addEventListener('click', () => {
+      state.selectedDate = shiftDateKey(state.selectedDate || getTodayDateKey(), 1);
+      saveState(false);
+      render();
+      animateListSlide('right');
+    });
+
+    document.getElementById('datePickerInput').addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      state.selectedDate = e.target.value;
+      saveState(false);
+      render();
+    });
+
+    document.getElementById('todayDateBtn').addEventListener('click', () => {
+      state.selectedDate = getTodayDateKey();
+      saveState(false);
+      render();
+    });
+
+    // Add participant (Admin only)
+    document.getElementById('addPersonForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!state.isAdmin) { showToast('เฉพาะแอดมินเท่านั้นที่เพิ่มรายชื่อได้'); return; }
+      const nameEl = document.getElementById('personNameInput');
+      const noteEl = document.getElementById('personNoteInput');
+      const name = nameEl.value.trim();
+      const note = noteEl.value.trim();
+      if (!name) return;
+
+      const id = 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      newestPersonIds.add(id);
+      state.participants.unshift({ id, name, note });
+      nameEl.value = '';
+      noteEl.value = '';
+      nameEl.focus();
+      saveState();
+      render();
+      showToast(`เพิ่ม "${name}" เรียบร้อย`);
+    });
+
+    document.getElementById('toggleBulkBtn').addEventListener('click', () => {
+      document.getElementById('bulkAddPanel').classList.toggle('hidden');
+    });
+    document.getElementById('cancelBulkBtn').addEventListener('click', () => {
+      document.getElementById('bulkAddPanel').classList.add('hidden');
+    });
+    document.getElementById('confirmBulkBtn').addEventListener('click', () => {
+      const textarea = document.getElementById('bulkNamesInput');
+      const lines = textarea.value.split('\n').map(s => s.trim()).filter(Boolean);
+      if (lines.length === 0) {
+        showToast('กรุณาใส่รายชื่ออย่างน้อย 1 ชื่อ');
+        return;
+      }
+      const newItems = lines.map((name, i) => {
+        const id = 'p_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 5);
+        newestPersonIds.add(id);
+        return { id, name, note: '' };
+      });
+      state.participants.unshift(...newItems);
+      textarea.value = '';
+      document.getElementById('bulkAddPanel').classList.add('hidden');
+      saveState();
+      render();
+      showToast(`เพิ่มรายชื่อ ${lines.length} คนเรียบร้อย`);
+    });
+
+    // Participant row actions (Admin only)
+    document.getElementById('participantList').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      if (!state.isAdmin) { showToast('เฉพาะแอดมินเท่านั้นที่เช็กชื่อหรือแก้ไขได้'); return; }
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      const person = state.participants.find(p => p.id === id);
+      if (!person) return;
+
+      if (action === 'status') {
+        const nextStatus = btn.dataset.status;
+        const currentRec = getRecordForDate(id, state.selectedDate);
+        if (currentRec.status === nextStatus) {
+          setRecordForDate(id, 'pending', '', state.selectedDate);
+        } else {
+          setRecordForDate(id, nextStatus, getCurrentTimeStr(), state.selectedDate);
+        }
+        saveState();
+        if (currentFilter !== 'all') {
+          render();
+        } else {
+          const rowEl = btn.closest('[data-row-id]');
+          if (rowEl) updateRowInPlace(rowEl, person, state.selectedDate);
+          renderSummary();
+        }
+      } else if (action === 'edit') {
+        modalMode = 'editPerson';
+        editingPersonId = id;
+        document.getElementById('modalTitle').textContent = 'แก้ไขข้อมูลผู้เข้าร่วม';
+        document.getElementById('modalField1Label').textContent = 'ชื่อ-นามสกุล';
+        document.getElementById('modalField2Wrap').classList.remove('hidden');
+        document.getElementById('modalField2Label').textContent = 'กลุ่ม / หมายเหตุ';
+        document.getElementById('modalField1').value = person.name;
+        document.getElementById('modalField2').value = person.note || '';
+        openModal();
+        setTimeout(() => document.getElementById('modalField1').focus(), 60);
+      } else if (action === 'delete') {
+        openConfirm('ลบรายชื่อ', `ต้องการลบ "${person.name}" ออกจากรายการใช่ไหม?`, () => {
+          const rowEl = document.querySelector(`[data-row-id="${CSS.escape(id)}"]`);
+          const finishDelete = () => {
+            state.participants = state.participants.filter(p => p.id !== id);
+            for (const dateKey of Object.keys(state.recordsByDate)) {
+              delete state.recordsByDate[dateKey][id];
+            }
+            saveState();
+            render();
+            showToast(`ลบ "${person.name}" แล้ว`);
+          };
+          if (rowEl) {
+            rowEl.classList.add('row-exit');
+            setTimeout(finishDelete, 210);
+          } else {
+            finishDelete();
+          }
+        });
+      }
+    });
+
+    // Edit Activity Title
+    document.getElementById('editActivityBtn').addEventListener('click', () => {
+      modalMode = 'editActivity';
+      editingPersonId = null;
+      document.getElementById('modalTitle').textContent = 'แก้ไขชื่อกิจกรรม';
+      document.getElementById('modalField1Label').textContent = 'ชื่อกิจกรรม';
+      document.getElementById('modalField2Wrap').classList.add('hidden');
+      document.getElementById('modalField1').value = state.activityTitle;
+      document.getElementById('modalField2').value = '';
+      openModal();
+      setTimeout(() => document.getElementById('modalField1').focus(), 60);
+    });
+
+    document.getElementById('modalForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val1 = document.getElementById('modalField1').value.trim();
+      const val2 = document.getElementById('modalField2').value.trim();
+      if (!val1) return;
+
+      if (modalMode === 'editPerson' && editingPersonId) {
+        const person = state.participants.find(p => p.id === editingPersonId);
+        if (person) {
+          person.name = val1;
+          person.note = val2;
+          showToast('บันทึกการแก้ไขแล้ว');
+        }
+      } else if (modalMode === 'editActivity') {
+        state.activityTitle = val1;
+        showToast('อัปเดตชื่อกิจกรรมแล้ว');
+      }
+      closeModal();
+      saveState();
+      render();
+    });
+
+    document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
+    document.getElementById('modalOverlay').addEventListener('click', (e) => {
+      if (e.target.id === 'modalOverlay') closeModal();
+    });
+    document.getElementById('confirmOverlay').addEventListener('click', (e) => {
+      if (e.target.id === 'confirmOverlay') closeConfirm();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeModal();
+        closeConfirm();
+      } else if (e.key === '/' && activeTab === 'attendance' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+        e.preventDefault();
+        document.getElementById('searchInput').focus();
+      }
+    });
+
+    document.querySelectorAll('.filter-card').forEach(card => {
+      card.addEventListener('click', () => {
+        currentFilter = card.dataset.filter;
+        render();
+      });
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      render();
+    });
+
+    document.getElementById('resetStatusesBtn').addEventListener('click', () => {
+      if (state.participants.length === 0) return;
+      const dateLabel = formatThaiDate(state.selectedDate);
+      openConfirm('รีเซ็ตสถานะทั้งหมด', `ต้องการเปลี่ยนสถานะทุกคนในวันที่ ${dateLabel} กลับเป็น "ยังไม่เช็ก" ใช่ไหม?`, () => {
+        state.recordsByDate[state.selectedDate] = {};
+        saveState();
+        render();
+        showToast('รีเซ็ตสถานะของวันนี้เรียบร้อย');
+      });
+    });
+
+    document.getElementById('clearAllBtn').addEventListener('click', () => {
+      if (state.participants.length === 0) return;
+      openConfirm('ล้างรายชื่อทั้งหมด', 'รายชื่อและประวัติการเช็กชื่อทุกวันจะถูกลบ ต้องการดำเนินการต่อใช่ไหม?', () => {
+        state.participants = [];
+        state.recordsByDate = {};
+        saveState();
+        render();
+        showToast('ล้างรายชื่อทั้งหมดแล้ว');
+      });
+    });
+
+    document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirm);
+    document.getElementById('confirmOkBtn').addEventListener('click', () => {
+      if (typeof confirmCallback === 'function') confirmCallback();
+      closeConfirm();
+    });
+
+    document.getElementById('copySummaryBtn').addEventListener('click', async () => {
+      const activeDate = state.selectedDate || getTodayDateKey();
+      const total = state.participants.length;
+      let present = 0, absent = 0, leave = 0, late = 0, pending = 0;
+      const absentNames = [];
+
+      for (const p of state.participants) {
+        const st = getRecordForDate(p.id, activeDate).status;
+        if (st === 'present') present++;
+        else if (st === 'absent') { absent++; absentNames.push(p.name); }
+        else if (st === 'leave') leave++;
+        else if (st === 'late') late++;
+        else pending++;
+      }
+
+      let text = `สรุปเช็กชื่อ: ${state.activityTitle} (${formatThaiDate(activeDate)})\n` +
+        `ทั้งหมด ${total} คน | มา ${present} | ขาด ${absent} | ลา ${leave} | สาย ${late} | ยังไม่เช็ก ${pending}`;
+      if (absentNames.length > 0) text += `\nรายชื่อที่ขาด: ${absentNames.join(', ')}`;
+
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('คัดลอกสรุปลงคลิปบอร์ดแล้ว');
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('คัดลอกสรุปลงคลิปบอร์ดแล้ว');
+      }
+    });
+
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      const activeDate = state.selectedDate || getTodayDateKey();
+      const statusText = { present: 'มา', absent: 'ขาด', leave: 'ลา', late: 'สาย', pending: 'ยังไม่เช็ก' };
+      const rows = [['วันที่', 'ลำดับ', 'ชื่อ-นามสกุล', 'หมายเหตุ', 'สถานะ', 'เวลาที่เช็ก']];
+      state.participants.forEach((p, idx) => {
+        const rec = getRecordForDate(p.id, activeDate);
+        rows.push([activeDate, idx + 1, p.name, p.note || '', statusText[rec.status] || 'ยังไม่เช็ก', rec.updatedAt || '-']);
+      });
+      const csvContent = '\uFEFF' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `attendance_${activeDate}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`ดาวน์โหลดไฟล์ CSV วันที่ ${activeDate} เรียบร้อย`);
+    });
+
+    // Tab 2: Save Rules
+    document.getElementById('rulesForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!state.isAdmin) {
+        showToast('กรุณาเข้าสู่ระบบแอดมินก่อนแก้ไขข้อมูล');
+        return;
+      }
+      state.rules = {
+        notes: document.getElementById('ruleNotes').value.trim()
+      };
+      saveState();
+      renderRulesTab();
+      showToast('บันทึกข้อมูลและกฎเรียบร้อยแล้ว');
+    });
+
+    // Tab 3: Monthly Picker (เดือน 1-12 ภาษาไทย) & Export
+    function handleThaiMonthChange() {
+      const y = document.getElementById('yearSelect').value;
+      const m = document.getElementById('monthSelect').value;
+      if (!y || !m) return;
+      selectedMonth = `${y}-${m}`;
+      renderMonthlySummary();
+    }
+    document.getElementById('monthSelect').addEventListener('change', handleThaiMonthChange);
+    document.getElementById('yearSelect').addEventListener('change', handleThaiMonthChange);
+    document.querySelectorAll('.monthly-sort-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        monthlySortMode = chip.dataset.monthlySort;
+        renderMonthlySummary();
+      });
+    });
+
+    document.getElementById('exportMonthlyCsvBtn').addEventListener('click', () => {
+      const stats = computeMonthlyStats(selectedMonth);
+      const rows = [['เดือน', 'ชื่อ-นามสกุล', 'หมายเหตุ', 'มา', 'ขาด', 'ลา', 'สาย', 'รวมที่เช็ก']];
+      stats.rows.forEach(r => {
+        rows.push([
+          selectedMonth,
+          r.person.name,
+          r.person.note || '',
+          r.present,
+          r.absent,
+          r.leave,
+          r.late,
+          r.checkedTotal
+        ]);
+      });
+      const csvContent = '\uFEFF' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `monthly_summary_${selectedMonth}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`ดาวน์โหลดสรุปเดือน ${selectedMonth} เรียบร้อย`);
+    });
+
+    // Tab 4: Firebase Admin Login / Logout
+    document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const emailEl = document.getElementById('adminEmailInput');
+      const passEl = document.getElementById('adminPinInput');
+      const loginBtn = document.getElementById('adminLoginBtn');
+      const email = emailEl.value.trim();
+      const password = passEl.value;
+      if (!email || !password) return;
+
+      if (!fbAuth) {
+        showToast('ไม่สามารถเชื่อมต่อระบบล็อกอินได้');
+        return;
+      }
+
+      loginBtn.disabled = true;
+      loginBtn.textContent = 'กำลังเข้าสู่ระบบ...';
+      try {
+        const cred = await fbAuth.signInWithEmailAndPassword(email, password);
+        if (!cred.user || cred.user.email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
+          await fbAuth.signOut();
+          showToast('บัญชีนี้ไม่มีสิทธิ์แอดมิน');
+        } else {
+          passEl.value = '';
+          showToast('เข้าสู่ระบบแอดมินสำเร็จ');
+        }
+      } catch (err) {
+        showToast('อีเมลหรือรหัสผ่านไม่ถูกต้อง');
+        passEl.select();
+      } finally {
+        loginBtn.disabled = false;
+        loginBtn.textContent = 'เข้าสู่ระบบแอดมิน';
+      }
+    });
+
+    document.getElementById('adminLogoutBtn').addEventListener('click', async () => {
+      if (fbAuth) {
+        try { await fbAuth.signOut(); } catch (e) {}
+      }
+      state.isAdmin = false;
+      saveState(false);
+      renderAdminTab();
+      render();
+      if (activeTab === 'rules') renderRulesTab();
+      showToast('ออกจากระบบแอดมินแล้ว');
+    });
+
+    // Listen to Firebase Auth state
+    if (fbAuth) {
+      fbAuth.onAuthStateChanged((user) => {
+        const isValidAdmin = !!(user && user.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase());
+        state.isAdmin = isValidAdmin;
+        const emailDisp = document.getElementById('adminEmailDisplay');
+        if (emailDisp) emailDisp.textContent = isValidAdmin ? user.email : '';
+        renderAdminTab();
+        render();
+        if (activeTab === 'rules') renderRulesTab();
+      });
+    }
+
+    // Listen to Firestore real-time updates (everyone sees live updates!)
+    if (fbDocRef) {
+      fbDocRef.onSnapshot((doc) => {
+        const dot = document.getElementById('syncDot');
+        const txt = document.getElementById('syncStatusText');
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+        if (txt) txt.textContent = 'ระบบเช็กชื่อกิจกรรม (เชื่อมต่อออนไลน์แล้ว)';
+
+        if (doc.exists) {
+          const data = doc.data();
+          if (data) {
+            if (data.activityTitle) state.activityTitle = data.activityTitle;
+            if (data.rules) state.rules = data.rules;
+            if (Array.isArray(data.participants)) state.participants = data.participants;
+            if (data.recordsByDate && typeof data.recordsByDate === 'object') state.recordsByDate = data.recordsByDate;
+            saveState(false);
+            render();
+            if (activeTab === 'rules') renderRulesTab();
+            if (activeTab === 'summary') renderMonthlySummary();
+          }
+        } else if (state.isAdmin) {
+          // Initialize cloud document on first admin login if empty
+          saveState(true);
+        }
+      }, (err) => {
+        const dot = document.getElementById('syncDot');
+        const txt = document.getElementById('syncStatusText');
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+        if (txt) txt.textContent = 'ระบบเช็กชื่อกิจกรรม (โหมดออฟไลน์)';
+      });
+    }
+
+    // Initial render & slider positioning
+    window.addEventListener('resize', () => {
+      positionNavSlider(activeTab);
+      if (activeTab === 'summary') positionSortSlider();
+    });
+    render();
+    renderAdminTab();
+    requestAnimationFrame(() => positionNavSlider(activeTab));
+  </script>
+</body>
+</html>
