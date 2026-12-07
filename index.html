@@ -1748,5 +1748,16 @@
     renderAdminTab();
     requestAnimationFrame(() => positionNavSlider(activeTab));
   </script>
-</body>
-</html>
+
+<script>
+document.getElementById('adminLoginForm').addEventListener('submit', function (e) {
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (document.getElementById('adminPinInput').value === 'QIQI1122') {
+    document.getElementById('adminLoginForm').classList.add('hidden');
+    document.getElementById('adminLoggedInPanel').classList.remove('hidden');
+  } else {
+    alert('PIN ผิด');
+  }
+}, true);
+</script></html>
